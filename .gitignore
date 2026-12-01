@@ -1,0 +1,17 @@
+__pycache__/
+**/__pycache__/
+*.py[cod]
+
+/.vscode
+/config
+datasets/
+/datasets
+/outputs
+/runs
+/weights
+/logs
+/tmp
+
+x.py
+y.py
+z.py
