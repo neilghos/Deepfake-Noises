@@ -68,6 +68,7 @@ class Backbone(ValidateEnum):
 
     # https://hf.co/models?search=facebook/dinov2
     DINOv2_ViT_B = "facebook/dinov2-base"
+    DINOv2_ViT_L = "facebook/dinov2-large"
 
     # https://hf.co/models?search=facebook/dinov3
     DINOv3_ViT_B = "facebook/dinov3-vitb16-pretrain-lvd1689m"
@@ -152,6 +153,11 @@ class Config(Validation, validate_assignment=True):
     # Model configuration
     model_type: str = "GenD"
     recon_weight: float = 1.0
+    noise_kl_loss: Literal["ce", "bpr", "hinge"] = "ce"
+    noise_kl_branch: Literal["both", "dino_only", "noise_only"] = "both"
+    noise_kl_head: Literal["kl", "linear"] = "kl"
+    kl_reg_weight: float = 0.05
+    auc_margin: float = 1.0
     num_classes: int = 2
     num_sources: int = 5
     checkpoint: None | str = None  # Path to a checkpoint to load
