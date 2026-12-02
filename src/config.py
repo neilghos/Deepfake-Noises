@@ -156,6 +156,7 @@ class Config(Validation, validate_assignment=True):
     noise_kl_loss: Literal["ce", "bpr", "hinge"] = "ce"
     noise_kl_branch: Literal["both", "dino_only", "noise_only"] = "both"
     noise_kl_head: Literal["kl", "linear"] = "kl"
+    self_supervised: bool = False
     kl_reg_weight: float = 0.05
     auc_margin: float = 1.0
     num_classes: int = 2

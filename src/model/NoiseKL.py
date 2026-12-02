@@ -113,8 +113,36 @@ class NoiseKL(BaseDeepakeDetectionModel):
         logits, _, _ = self.kl_logits(mu, logvar)
         return HeadOutput(logits_labels=logits, l2_embeddings=F.normalize(mu, p=2, dim=-1))
 
+    def make_pseudo_fake(self, real_img: torch.Tensor) -> torch.Tensor:
+        b, _, h, w = real_img.shape
+        device, dtype = real_img.device, real_img.dtype
+
+        # Noise + frequency + color perturbation
+        sigma = torch.empty((b, 1, 1, 1), device=device, dtype=dtype).uniform_(0.02, 0.15)
+        pert = real_img + torch.randn_like(real_img) * sigma
+        blurred = F.avg_pool2d(pert, kernel_size=3, stride=1, padding=1)
+        sharpened = pert + 0.5 * (pert - blurred)
+        use_blur = torch.rand((b, 1, 1, 1), device=device) < 0.5
+        pert = torch.where(use_blur, blurred, sharpened)
+
+        scale = torch.empty((b, 3, 1, 1), device=device, dtype=dtype).uniform_(0.9, 1.1)
+        shift = torch.empty((b, 3, 1, 1), device=device, dtype=dtype).uniform_(-0.08, 0.08)
+        pert = pert * scale + shift
+
+        # Soft random elliptical face-blend mask
+        ys = torch.linspace(-1.0, 1.0, h, device=device, dtype=dtype).view(1, 1, h, 1)
+        xs = torch.linspace(-1.0, 1.0, w, device=device, dtype=dtype).view(1, 1, 1, w)
+        cx = torch.empty((b, 1, 1, 1), device=device, dtype=dtype).uniform_(-0.2, 0.2)
+        cy = torch.empty((b, 1, 1, 1), device=device, dtype=dtype).uniform_(-0.2, 0.2)
+        rx = torch.empty((b, 1, 1, 1), device=device, dtype=dtype).uniform_(0.25, 0.55)
+        ry = torch.empty((b, 1, 1, 1), device=device, dtype=dtype).uniform_(0.25, 0.55)
+        dist = ((xs - cx) / rx).pow(2) + ((ys - cy) / ry).pow(2)
+        mask = torch.sigmoid(8.0 * (1.0 - dist))
+        return mask * pert + (1.0 - mask) * real_img
+
     def training_step(self, batch, batch_idx):
-        if "real_image" in batch:
+        is_paired = "real_image" in batch
+        if is_paired:
             real_img = batch["real_image"]
             fake_img = batch["fake_image"]
             images = torch.cat([real_img, fake_img], dim=0)
@@ -124,6 +152,20 @@ class NoiseKL(BaseDeepakeDetectionModel):
                     torch.ones(fake_img.size(0), dtype=torch.long, device=fake_img.device),
                 ]
             )
+        elif self.config.self_supervised:
+            b = self.get_batch(batch)
+            real_img = b.images[b.labels == 0]
+            if real_img.numel() == 0:
+                real_img = b.images
+            fake_img = self.make_pseudo_fake(real_img)
+            images = torch.cat([real_img, fake_img], dim=0)
+            labels = torch.cat(
+                [
+                    torch.zeros(real_img.size(0), dtype=torch.long, device=real_img.device),
+                    torch.ones(fake_img.size(0), dtype=torch.long, device=fake_img.device),
+                ]
+            )
+            is_paired = True
         else:
             b = self.get_batch(batch)
             images = b.images
@@ -144,8 +186,8 @@ class NoiseKL(BaseDeepakeDetectionModel):
         if loss_type == "ce":
             loss_main = F.cross_entropy(logits, labels)
         else:
-            if "real_image" in batch:
-                n = batch["real_image"].size(0)
+            if is_paired:
+                n = real_img.size(0)
                 diff = scores[n:] - scores[:n]
             else:
                 s_real = scores[labels == 0]

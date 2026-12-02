@@ -473,3 +473,27 @@ _add_scaled(
     unfreeze_layers=["pre_layrnorm", "layer_norm1", "layer_norm2", "post_layernorm"],
     max_epochs=15,
 )
+
+# Self-supervised (Real-only, zero fake images)
+_add_scaled(
+    "noise-kl-selfsup-dinov2-b",
+    model_type="noise_kl",
+    noise_kl_loss="bpr",
+    self_supervised=True,
+    backbone=C.Backbone.DINOv2_ViT_B,
+    unfreeze_layers=["layernorm"],
+    trn_files=["config/datasets/TwinD/train/FFpp_real.txt"],
+    mini_batch_size=32,
+    max_epochs=15,
+)
+_add_scaled(
+    "noise-kl-selfsup-clip-l",
+    model_type="noise_kl",
+    noise_kl_loss="bpr",
+    self_supervised=True,
+    backbone=C.Backbone.CLIP_L_14,
+    unfreeze_layers=["pre_layrnorm", "layer_norm1", "layer_norm2", "post_layernorm"],
+    trn_files=["config/datasets/TwinD/train/FFpp_real.txt"],
+    mini_batch_size=16,
+    max_epochs=15,
+)
